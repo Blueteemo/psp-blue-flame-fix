@@ -1,0 +1,397 @@
+--- a/Makefile
++++ b/Makefile
+@@ -27,8 +27,8 @@
+ #Yoti mod for 3.71 - 6.61 CLASSIC & 6.61 INFINITY
+  
+ TARGET			= cxmb
+-SRCS			= log.c syspatch.c utils.c ctf.c main.c
+-OBJS			= $(SRCS:.c=.o)
++SRCS			= log.c syspatch.c utils.c ctf.c main.c resume_preview.c
++OBJS			= $(SRCS:.c=.o) resume_thunks.o
+ #DEBUG			= 1
+ BUILD_PRX		= 1
+ USE_KERNEL_LIBC	= 1
+--- a/main.c
++++ b/main.c
+@@ -45,6 +45,7 @@
+ #include "ctf.h"
+ #include "syspatch.h"
+ #include "utils.h"
++#include "resume_preview.h"
+ 
+ PSP_MODULE_INFO("cxmb", 0x1000, 1, 2);
+ PSP_MAIN_THREAD_ATTR(0);
+@@ -116,6 +117,7 @@
+ 	unsigned int flushed = 0;
+ 	while ( bg_trace_enabled )
+ 	{
++		resumePreviewTrace(trace_bg);
+ 		unsigned int count = bg_trace_count;
+ 		if ( flushed < count )
+ 		{
+@@ -149,7 +151,7 @@
+ 	if ( thread < 0 )
+ 		return;
+ 	bg_trace_enabled = 1;
+-	trace_bg( "build-1-start", 0, ctf_sig );
++	trace_bg( "build-2-preview", 0, ctf_sig );
+ 	if ( sceKernelStartThread( thread, 0, NULL ) < 0 )
+ 	{
+ 		bg_trace_enabled = 0;
+@@ -687,6 +689,9 @@
+ 		sceKernelDcacheWritebackInvalidateAll();
+ 		log( "patched sysconf\n" );
+ 	}
++	if (fw_version == FW_661 && ctf_sig == 0x527131c7 &&
++	    !cmpistr(theme_file, "/PSP/THEME/BLUE_FLAME.ctf"))
++		resumePreviewModuleStarted(mod->modname, mod->text_addr);
+ 	if ( !previous )
+ 		return 0;
+ 	return previous( mod );
+--- a/resume_preview.c
++++ b/resume_preview.c
+@@ -0,0 +1,156 @@
++#include <pspkernel.h>
++#include <pspsysmem_kernel.h>
++#include <psputilsforkernel.h>
++#include <psploadcore.h>
++#include <stddef.h>
++#include <string.h>
++#include "resume_preview.h"
++
++extern const unsigned char resume_preview_begin[], resume_preview_end[];
++extern const unsigned char resume_preview_wake[], resume_preview_frame[];
++extern const unsigned char resume_preview_bind[], resume_preview_state[];
++
++typedef struct {
++    unsigned int resume_group;
++    unsigned int update_frame;
++    unsigned int preview;
++    unsigned int wake_epoch;
++    unsigned int deferred_epoch;
++    unsigned int attempted_epoch;
++    unsigned int finished_epoch;
++    unsigned int wallpaper_mode;
++    int result;
++    unsigned int refreshing_epoch;
++    unsigned int background_globals;
++    unsigned int category;
++    unsigned int registry_open;
++    unsigned int key;
++    unsigned int registry_get;
++    unsigned int registry_close;
++    unsigned int bound_epoch;
++    unsigned int invoked_epoch;
++} PreviewState;
++
++_Static_assert(sizeof(PreviewState) == PREVIEW_STATE_SIZE, "resume thunk data layout");
++_Static_assert(offsetof(PreviewState, wake_epoch) == PREVIEW_WAKE, "resume counter offset");
++_Static_assert(offsetof(PreviewState, background_globals) == PREVIEW_BG_GLOBALS, "VSH data offset");
++_Static_assert(offsetof(PreviewState, bound_epoch) == PREVIEW_BOUND, "bind counter offset");
++
++static unsigned int vsh_text;
++static unsigned int paf_text;
++static volatile PreviewState *state;
++static int install_result;
++static unsigned int reported_wake;
++static unsigned int reported_frame;
++static unsigned int reported_invoke;
++static unsigned int reported_finish;
++static int reported_install;
++
++static unsigned int jumpAndLink(unsigned int address)
++{
++    return 0x0c000000 | ((address >> 2) & 0x03ffffff);
++}
++
++static unsigned int *instruction(unsigned int base, unsigned int offset)
++{
++    return (unsigned int *)(base + offset);
++}
++
++static void install(void)
++{
++    unsigned int vsh = vsh_text;
++    unsigned int paf = paf_text;
++    unsigned int *resume = instruction(vsh, 0x10018);
++    unsigned int *frame = instruction(paf, 0xe3174);
++    unsigned int *bind = instruction(vsh, 0x322bc);
++    unsigned int resume_delay = 0xa0600000 | ((vsh + 0x5b400) & 0xffff);
++    unsigned int frame_delay = 0x8e440000 | ((paf + 0x18e2c0) & 0xffff);
++    if (*resume != jumpAndLink(vsh + 0x3f118) || resume[1] != resume_delay ||
++        *frame != jumpAndLink(paf + 0xdaea8) || frame[1] != frame_delay ||
++        *bind != 0x0040f809 || bind[1] != 0x00003021 ||
++        *instruction(vsh, 0x329e8) != 0x27bdff90 ||
++        memcmp((const void *)(vsh + 0x45ca4), "/CONFIG/SYSTEM/XMB/THEME", 25) ||
++        memcmp((const void *)(vsh + 0x45cc0), "wallpaper_mode", 15)) {
++        install_result = -1;
++        return;
++    }
++
++    unsigned int length = resume_preview_end - resume_preview_begin;
++    enum { USER_PARTITION = 2 };
++    SceUID ram = sceKernelAllocPartitionMemory(USER_PARTITION, "cxmb_theme_resume", PSP_SMEM_Low, length, NULL);
++    if (ram < 0) {
++        install_result = ram;
++        return;
++    }
++    unsigned char *code = sceKernelGetBlockHeadAddr(ram);
++    if (!code || (((unsigned int)code ^ vsh) & 0xf0000000) ||
++        (((unsigned int)code ^ paf) & 0xf0000000)) {
++        sceKernelFreePartitionMemory(ram);
++        install_result = -2;
++        return;
++    }
++
++    memcpy(code, resume_preview_begin, length);
++    PreviewState *user_state = (PreviewState *)(code + (resume_preview_state - resume_preview_begin));
++    *user_state = (PreviewState){
++        .resume_group = vsh + 0x3f118,
++        .update_frame = paf + 0xdaea8,
++        .preview = vsh + 0x329e8,
++        .background_globals = vsh + 0x5c600,
++        .category = vsh + 0x45ca4,
++        .registry_open = vsh + 0x3fc20,
++        .key = vsh + 0x45cc0,
++        .registry_get = vsh + 0x3fc30,
++        .registry_close = vsh + 0x3fc18,
++    };
++
++    sceKernelDcacheWritebackInvalidateAll();
++    int interrupt = sceKernelCpuSuspendIntr();
++    *resume = jumpAndLink((unsigned int)code + (resume_preview_wake - resume_preview_begin));
++    *frame = jumpAndLink((unsigned int)code + (resume_preview_frame - resume_preview_begin));
++    *bind = jumpAndLink((unsigned int)code + (resume_preview_bind - resume_preview_begin));
++    sceKernelDcacheWritebackInvalidateAll();
++    sceKernelIcacheInvalidateAll();
++    sceKernelCpuResumeIntr(interrupt);
++
++    state = user_state;
++    install_result = 1;
++}
++
++void resumePreviewModuleStarted(const char *name, unsigned int text)
++{
++    if (!strcmp(name, "scePaf_Module"))
++        paf_text = text;
++    else if (!strcmp(name, "vsh_module"))
++        vsh_text = text;
++    if (vsh_text && paf_text && !install_result)
++        install();
++}
++
++void resumePreviewTrace(void (*trace)(const char *, int, unsigned int))
++{
++    if (!reported_install && install_result) {
++        reported_install = install_result;
++        trace("preview-hook", install_result, 0);
++    }
++    if (!state)
++        return;
++    if (state->wake_epoch != reported_wake) {
++        reported_wake = state->wake_epoch;
++        trace("groups-resumed", 0, reported_wake);
++    }
++    if (state->deferred_epoch != reported_frame) {
++        reported_frame = state->deferred_epoch;
++        trace("first-ui-frame", 0, reported_frame);
++    }
++    if (state->invoked_epoch != reported_invoke) {
++        reported_invoke = state->invoked_epoch;
++        trace("preview-enter", 0, state->wallpaper_mode);
++    }
++    if (state->finished_epoch != reported_finish) {
++        reported_finish = state->finished_epoch;
++        trace(state->invoked_epoch == reported_finish ? "preview-return" : "preview-skipped",
++              state->result, state->wallpaper_mode);
++        trace("wallpaper-bind", state->bound_epoch == reported_finish, reported_finish);
++    }
++}
+--- a/resume_preview.h
++++ b/resume_preview.h
+@@ -0,0 +1,30 @@
++#ifndef CXMB_RESUME_PREVIEW_H
++#define CXMB_RESUME_PREVIEW_H
++
++/* Byte offsets in the shared kernel/user PreviewState. */
++#define PREVIEW_GROUP_RESUME    0
++#define PREVIEW_FRAME_UPDATE    4
++#define PREVIEW_NATIVE          8
++#define PREVIEW_WAKE           12
++#define PREVIEW_DEFERRED       16
++#define PREVIEW_ATTEMPTED      20
++#define PREVIEW_FINISHED       24
++#define PREVIEW_MODE           28
++#define PREVIEW_RESULT         32
++#define PREVIEW_REFRESHING     36
++#define PREVIEW_BG_GLOBALS     40
++#define PREVIEW_CATEGORY       44
++#define PREVIEW_REG_OPEN       48
++#define PREVIEW_KEY            52
++#define PREVIEW_REG_GET        56
++#define PREVIEW_REG_CLOSE      60
++#define PREVIEW_BOUND          64
++#define PREVIEW_INVOKED        68
++#define PREVIEW_STATE_SIZE     72
++
++#ifndef __ASSEMBLER__
++void resumePreviewModuleStarted(const char *name, unsigned int text);
++void resumePreviewTrace(void (*trace)(const char *, int, unsigned int));
++#endif
++
++#endif
+--- a/resume_thunks.S
++++ b/resume_thunks.S
+@@ -0,0 +1,152 @@
++/* Copied into VSH user memory. Keep this section position-independent. */
++#include "resume_preview.h"
++
++.set noreorder
++.set noat
++.section .rodata, "a"
++.balign 32
++
++.global resume_preview_begin
++.global resume_preview_wake
++.global resume_preview_frame
++.global resume_preview_bind
++.global resume_preview_state
++.global resume_preview_end
++
++resume_preview_begin:
++resume_preview_wake:
++    addiu   $sp, $sp, -32
++    sw      $ra, 28($sp)
++    sw      $s0, 24($sp)
++    bal     1f
++     nop
++1:  addiu   $s0, $ra, resume_preview_state - 1b
++    lw      $t9, PREVIEW_GROUP_RESUME($s0)
++    jalr    $t9                     /* PAF's original group-resume function */
++     nop
++    lw      $t0, PREVIEW_WAKE($s0)
++    addiu   $t0, $t0, 1
++    sw      $t0, PREVIEW_WAKE($s0)
++    lw      $s0, 24($sp)
++    lw      $ra, 28($sp)
++    jr      $ra
++     addiu  $sp, $sp, 32
++
++resume_preview_frame:
++    addiu   $sp, $sp, -160
++    sw      $ra, 156($sp)
++    sw      $s0, 152($sp)
++    sw      $s1, 148($sp)
++    sw      $s2, 144($sp)
++    sw      $s3, 140($sp)
++    bal     2f
++     nop
++2:  addiu   $s0, $ra, resume_preview_state - 2b
++    lw      $t9, PREVIEW_FRAME_UPDATE($s0)
++    jalr    $t9                     /* Preserve the original PAF frame update. */
++     nop
++    sw      $v0, 132($sp)
++    sw      $v1, 128($sp)
++
++    lw      $s1, PREVIEW_WAKE($s0)
++    lw      $t0, PREVIEW_ATTEMPTED($s0)
++    beq     $s1, $t0, frame_return
++     lw     $t0, PREVIEW_DEFERRED($s0)
++    beq     $s1, $t0, frame_refresh
++     nop
++    b       frame_return             /* Allow a full GUI update after group resume. */
++     sw     $s1, PREVIEW_DEFERRED($s0)
++
++frame_refresh:
++    lw      $s2, PREVIEW_NATIVE($s0)
++    lw      $t1, PREVIEW_BG_GLOBALS($s0)
++    beqz    $t1, frame_return
++     nop
++    lw      $t0, 0x42c($t1)          /* system_plugin_bg context at vsh + 0x5ca2c */
++    beqz    $t0, frame_return
++     nop
++    lw      $t0, 0x44c($t1)
++    beqz    $t0, frame_return
++     lw     $t0, 0x450($t1)
++    beqz    $t0, frame_return
++     lw     $t0, 0x454($t1)
++    beqz    $t0, frame_return
++     lw     $t0, 0x458($t1)
++    beqz    $t0, frame_return
++     nop
++
++    /* Mirror the VSH's read of the saved wallpaper mode. */
++    sw      $s1, PREVIEW_ATTEMPTED($s0)
++    sw      $zero, 124($sp)
++    addiu   $a0, $sp, 16
++    lw      $a1, PREVIEW_CATEGORY($s0)
++    lw      $t9, PREVIEW_REG_OPEN($s0)
++    jalr    $t9
++     nop
++    addiu   $a0, $sp, 16
++    lw      $a1, PREVIEW_KEY($s0)
++    addiu   $a2, $sp, 124
++    lw      $t9, PREVIEW_REG_GET($s0)
++    jalr    $t9
++     nop
++    move    $s3, $v0
++    addiu   $a0, $sp, 16
++    lw      $t9, PREVIEW_REG_CLOSE($s0)
++    jalr    $t9
++     nop
++    lw      $a2, 124($sp)
++    sw      $a2, PREVIEW_MODE($s0)
++    bnez    $s3, frame_done
++     sltiu  $t0, $a2, 6
++    beqz    $t0, frame_done
++     addiu  $s3, $zero, -1
++    sltiu   $a0, $a2, 1
++    xori    $t0, $a2, 4
++    sltiu   $t0, $t0, 1
++    or      $a0, $a0, $t0
++    xori    $a0, $a0, 1             /* Same a0 as settings' preview for modes 0–5. */
++    addiu   $a1, $zero, 1
++    sw      $s1, PREVIEW_INVOKED($s0)
++    sw      $s1, PREVIEW_REFRESHING($s0)            /* Mark the native preview call for the bind trace. */
++    jalr    $s2
++     nop
++    move    $s3, $v0
++    sw      $zero, PREVIEW_REFRESHING($s0)
++
++frame_done:
++    sw      $s3, PREVIEW_RESULT($s0)
++    sw      $s1, PREVIEW_FINISHED($s0)
++frame_return:
++    lw      $v0, 132($sp)
++    lw      $v1, 128($sp)
++    lw      $s3, 140($sp)
++    lw      $s2, 144($sp)
++    lw      $s1, 148($sp)
++    lw      $s0, 152($sp)
++    lw      $ra, 156($sp)
++    jr      $ra
++     addiu  $sp, $sp, 160
++
++resume_preview_bind:
++    addiu   $sp, $sp, -32
++    sw      $ra, 28($sp)
++    sw      $s0, 24($sp)
++    move    $t9, $v0                 /* Original instruction was jalr v0. */
++    bal     3f
++     nop
++3:  addiu   $s0, $ra, resume_preview_state - 3b
++    jalr    $t9
++     nop
++    lw      $t0, PREVIEW_REFRESHING($s0)
++    beqz    $t0, 4f
++     nop
++    sw      $t0, PREVIEW_BOUND($s0)
++4:  lw      $s0, 24($sp)
++    lw      $ra, 28($sp)
++    jr      $ra
++     addiu  $sp, $sp, 32
++
++.balign 4
++resume_preview_state:
++    .space PREVIEW_STATE_SIZE
++resume_preview_end:

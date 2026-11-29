@@ -1,0 +1,18 @@
+Project code, including the changes to CXMB and the two PSP plugins:
+GNU General Public License, version 3 or (at your option) any later version.
+
+CXMB upstream snapshot:
+https://github.com/PSP-Archive/CXMB/tree/11c628cfc753ef870da6b33960565821ec03fe34
+Copyright (C) 2008 Poison and subsequent authors as listed in the upstream
+source and readme. The original notice and source snapshot are in cxmb/upstream.
+
+The RCOMage changes in tools/rcomage-rlz.patch modify the LGPL-2.1-or-later
+RCOMage sources (ZiNgA BuRgA and contributors, including KaKaRoTo).
+The license text is in tools/RCOMage-COPYING.
+https://github.com/kakaroto/RCOMage/tree/54ca649a9a6aba150a1fbe423f4c3aec611ee913
+The local builder also uses libLZR 0.11 by BenHur (CC BY-SA 3.0) as found
+in John-K/pspdecrypt. These dependencies are obtained and compiled locally.
+https://github.com/John-K/pspdecrypt/tree/c156627db7634d395c380c0a9589130f603307fc
+
+Blue Flame, by EZNOIR, and the firmware resource are separate inputs.
+https://www.pspunk.com/psp-ctf-themes/

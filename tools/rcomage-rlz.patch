@@ -1,0 +1,92 @@
+diff --git a/src/rcodump.c b/src/rcodump.c
+index bfb620f..3223661 100644
+--- a/src/rcodump.c
++++ b/src/rcodump.c
+@@ -1,3 +1,4 @@
++#include "libLZR.h"
+ /*
+  * rcodump.c - This file is part of RCOMage
+  *
+@@ -381,7 +382,7 @@ dump_text_resources (char *labels, rRCOEntry * parent, uint8_t writeHeader,
+       return;
+     if (entry->srcAddr)
+       fseek (fp, entry->srcAddr, SEEK_SET);
+-    char *inBuffer = (char *) malloc (entry->srcLen);
++    char *inBuffer = (char *) calloc (1, entry->srcLen + 32);
+ 
+     fileread (fp, inBuffer, entry->srcLen);
+     fclose (fp);
+@@ -415,6 +416,11 @@ dump_text_resources (char *labels, rRCOEntry * parent, uint8_t writeHeader,
+ 	if (uRet == Z_DATA_ERROR)
+ 	  warning
+ 	      ("Encountered 'data error' when decompressing text resource.");
++      } else if (entry->srcCompression == RCO_DATA_COMPRESSION_RLZ) {
++        if (LZRDecompress (textBuffer, entry->srcLenUnpacked, inBuffer, NULL) != entry->srcLenUnpacked) {
++          error ("Failed to decompress text resource.");
++          return;
++        }
+       }
+       free (inBuffer);
+     } else
+diff --git a/src/rcoreader.c b/src/rcoreader.c
+index 7ee9504..01ba262 100644
+--- a/src/rcoreader.c
++++ b/src/rcoreader.c
+@@ -1,3 +1,4 @@
++#include "libLZR.h"
+ /*
+  * rcoreader.c - This file is part of RCOMage
+  *
+@@ -242,9 +243,17 @@ read_rco (char *fn)
+ 	break;
+ 
+       case RCO_DATA_COMPRESSION_RLZ:
+-	error
+-	    ("[header] This RCO uses RLZ compression which currently cannot be decompressed with rcomage.  (use Z33's Resurssiklunssi to decompress the RCO)");
+-	return NULL;
++      {
++        void *readBuf = calloc (1, ci.lenPacked + 32);
++        if (!fileread (rcoH.fp, readBuf, ci.lenPacked) ||
++            LZRDecompress (rcoH.tables, ci.lenUnpacked, readBuf, NULL) != ci.lenUnpacked) {
++          free (readBuf);
++          error ("[header] Failed to decompress RLZ");
++          return NULL;
++        }
++        free (readBuf);
++      }
++      break;
+ 
+       default:			// this won't actually ever be executed due to
+ 	// the new compression checking code above...
+@@ -286,12 +295,14 @@ read_rco (char *fn)
+ 	rcoH.tablesSize += ALIGN_TO_4 (tci.unpackedLen);
+ 	rcoH.tables = realloc (rcoH.tables, rcoH.tablesSize);
+ 
+-	void *readBuf = malloc (tci.packedLen);
++	void *readBuf = calloc (1, tci.packedLen + 32);
+ 
+ 	fileread (rcoH.fp, readBuf, tci.packedLen);
+-	int uRet = zlib_uncompress ((char *) rcoH.tables + oldSize,
+-	    tci.unpackedLen, readBuf,
+-	    tci.packedLen);
++	int uRet = rco->headerCompression == RCO_DATA_COMPRESSION_RLZ
++           ? ((LZRDecompress ((char *) rcoH.tables + oldSize, tci.unpackedLen,
++                    readBuf, NULL) == tci.unpackedLen) ? Z_OK : Z_BUF_ERROR)
++           : zlib_uncompress ((char *) rcoH.tables + oldSize, tci.unpackedLen,
++                    readBuf, tci.packedLen);
+ 
+ 	if (uRet != Z_OK && uRet != Z_DATA_ERROR) {
+ 	  error ("[text-data] Unable to decompress text data!");
+diff --git a/src/vsmx.c b/src/vsmx.c
+index 828b4e8..fef50bf 100644
+--- a/src/vsmx.c
++++ b/src/vsmx.c
+@@ -1401,7 +1401,7 @@ VsmxDecompile (VsmxMem * in, FILE * out)
+ 	    prev = VsmxDecompileStackPop (&stack);
+ 	    if (j) {
+ 	      wchar_t tmp[MAX_TEXT_LEN];
+-	      swprintf (tmp, L" %ls,", prev->str);
++	      swprintf (tmp, sizeof(tmp) / sizeof(tmp[0]), L" %ls,", prev->str);
+ 	      wcsprecat (item.str, tmp, MAX_TEXT_LEN);
+ 	      // SWPRINTF_ITEM (" %ls,%ls", prev->str, item.str);
+ 	    } else

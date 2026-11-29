@@ -1,0 +1,13 @@
+#ifndef BLUE_FLAME_ROW_DRAW_H
+#define BLUE_FLAME_ROW_DRAW_H
+
+#define DRAW_GATE_CLOCK     0
+#define DRAW_GATE_BOUND     4
+#define DRAW_GATE_PREVIOUS  8
+#define DRAW_GATE_STARTED   12
+#define DRAW_GATE_PENDING   16
+#define DRAW_GATE_ITEM      20
+#define DRAW_GATE_SIZE      24
+#define DRAW_FALLBACK_US    5000000
+
+#endif

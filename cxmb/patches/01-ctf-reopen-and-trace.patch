@@ -1,0 +1,357 @@
+--- a/main.c
++++ b/main.c
+@@ -70,14 +70,94 @@
+ static PspIoDrvArg * ms_drv = NULL;
+ static char selected_theme_file[64];
+ static void * t_record = NULL;
+-static char cxmb_theme_file[64]; //"ms0:/PSP/THEME/Default.ctf"
++static char cxmb_theme_file[68]; //"ms0:/PSP/THEME/Default.ctf"
+ static char theme_file[64]; //"/PSP/THEME/Default.ctf"
+ static char cxmb_conf_file[64];	//"ms0:/seplugins/cxmb/conf.txt"
+-static char cxmb_drive[3];
++static char cxmb_drive[4];
+ static char ctf_drive[4];
+ static int isGO;
+ 
+ StartModuleHandler previous = NULL;
++
++#define CTF_MAGIC_OFFSET 0x10
++#define CTF_SIGNATURE_OFFSET (CTF_MAGIC_OFFSET + 4)
++#define BG_RESOURCE "/vsh/resource/system_plugin_bg.rco"
++#define BG_TRACE_PATH "ms0:/SEPLUGINS/cxmb/blue-flame-resume.log"
++#define BG_TRACE_CAPACITY 64
++
++typedef struct {
++	const char * event;
++	unsigned int time;
++	int result;
++	unsigned int detail;
++} BgTraceEvent;
++
++static volatile int bg_trace_enabled;
++static int bg_trace_worker = -1;
++static volatile unsigned int bg_trace_count;
++static BgTraceEvent bg_trace[BG_TRACE_CAPACITY];
++
++static void trace_bg( const char * event, int result, unsigned int detail )
++{
++	if ( !bg_trace_enabled )
++		return;
++	int intr = sceKernelCpuSuspendIntr();
++	unsigned int index = bg_trace_count;
++	if ( index < BG_TRACE_CAPACITY )
++	{
++		bg_trace[index] = ( BgTraceEvent ){ event, sceKernelGetSystemTimeLow(), result, detail };
++		bg_trace_count = index + 1;
++	}
++	sceKernelCpuResumeIntr( intr );
++}
++
++static int bg_trace_thread( SceSize args, void * argp )
++{
++	unsigned int flushed = 0;
++	while ( bg_trace_enabled )
++	{
++		unsigned int count = bg_trace_count;
++		if ( flushed < count )
++		{
++			int mode = PSP_O_WRONLY | PSP_O_CREAT | ( flushed ? PSP_O_APPEND : PSP_O_TRUNC );
++			int fd = sceIoOpen( BG_TRACE_PATH, mode, 0666 );
++			if ( fd >= 0 )
++			{
++				while ( flushed < count )
++				{
++					BgTraceEvent entry = bg_trace[flushed];
++					char line[96];
++					int length = sprintf( line, "%08x %-18s ret=%08x detail=%08x\n",
++						entry.time, entry.event, ( unsigned int )entry.result, entry.detail );
++					if ( sceIoWrite( fd, line, length ) != length )
++						break;
++					++flushed;
++				}
++				sceIoClose( fd );
++			}
++		}
++		sceKernelDelayThread( 250000 );
++	}
++	return 0;
++}
++
++static void start_bg_trace( void )
++{
++	if ( cmpistr( theme_file, "/PSP/THEME/BLUE_FLAME.ctf" ) )
++		return;
++	int thread = sceKernelCreateThread( "cxmb_bg_trace", bg_trace_thread, 0x60, 0x1000, 0, NULL );
++	if ( thread < 0 )
++		return;
++	bg_trace_enabled = 1;
++	trace_bg( "build-1-start", 0, ctf_sig );
++	if ( sceKernelStartThread( thread, 0, NULL ) < 0 )
++	{
++		bg_trace_enabled = 0;
++		sceKernelDeleteThread( thread );
++	}
++	else
++		bg_trace_worker = thread;
++}
+ 
+ static int inCtf( const char * file )
+ {
+@@ -265,6 +345,8 @@
+ 			log( "replace %s\n", file );
+ 			arg->drv = ms_drv;
+ 			int ret = fatms_drv->funcs->IoOpen( arg, theme_file, flags, mode);
++			if ( !cmpistr( file, BG_RESOURCE ) )
++				trace_bg( "bg-open", ret, 0 );
+ 			if ( ret < 0 )
+ 			{
+ 				arg->drv = drv;
+@@ -302,63 +384,76 @@
+ 
+ int IoReopen( PspIoDrvFileArg * arg, int * num )
+ {
+-	unsigned int sig = 0;
+-	int err = 0;
+-	CtfHandler tmp;
+-	memcpy( &tmp, &ctf_handler[*num], sizeof( CtfHandler ) );
+-	int fd = -1, i = 0;
+-	for ( i = 0; fd < 0 && i < 10; i ++ )
++	PspIoDrvArg * original_drv = arg->drv;
++	CtfHandler saved = ctf_handler[*num];
++	/* Keep the name across close, which removes and compacts the handler, and
++	   across uninstall_cxmb(), which frees the resource table. */
++	char file[sizeof( ctf_header[saved.num].name )];
++	memcpy( file, ctf_header[saved.num].name, sizeof( file ) );
++	file[sizeof( file ) - 1] = 0;
++	int is_bg = !cmpistr( file, BG_RESOURCE );
++	if ( is_bg )
++		trace_bg( "bg-reopen", 0, saved.offset );
++
++	int fd = -1;
++	int i;
++	for ( i = 0; fd < 0 && i < 10; ++i )
+ 	{
+ 		sceKernelDelayThread( 100000 );
+ 		fd = sceIoOpen( cxmb_theme_file, PSP_O_RDONLY, 0644 );
+ 	}
++	int err = -4;
++	int opened = 1;
+ 	if ( fd >= 0 )
+ 	{
+-		sceIoLseek( fd, 8, PSP_SEEK_SET );
+-		sceIoRead( fd, &sig, 4 );
++		unsigned int sig = 0;
++		SceOff pos = sceIoLseek( fd, CTF_SIGNATURE_OFFSET, PSP_SEEK_SET );
++		int read = pos == CTF_SIGNATURE_OFFSET ? sceIoRead( fd, &sig, sizeof( sig ) ) : -1;
+ 		sceIoClose( fd );
+-		if ( sig == ctf_sig )
++		if ( is_bg )
++			trace_bg( "bg-reopen-sig", read, sig );
++		if ( read == sizeof( sig ) && sig == ctf_sig )
+ 		{
+ 			*num = isRedirected( arg );
+-			if ( *num >= 0 && ctf_handler[*num].num == tmp.num )
++			if ( *num >= 0 && ctf_handler[*num].num == saved.num )
+ 			{
+ 				lflash_drv->funcs->IoClose( arg );
+-				lflash_drv->funcs->IoOpen( arg, ctf_header[tmp.num].name, PSP_O_RDONLY, 0644 );
+-				ctf_handler[*num].offset = tmp.offset;
+-				arg->drv = ms_drv;
+-        int ret = fatms_drv->funcs->IoLseek( arg, ctf_handler[*num].offset, PSP_SEEK_SET );
+-				if ( ret >= 0 )
++				err = lflash_drv->funcs->IoOpen( arg, file, PSP_O_RDONLY, 0644 );
++				opened = err >= 0;
++				if ( opened )
+ 				{
+-					return ret;
+-				}
+-				else
+-				{
+-					log( "failed in seek the reopen file!\noffset: %08x\n, ret: %08x\n", tmp.offset, ret );
+-					uninstall_cxmb();
+-					return ret;
++					/* Open can allocate a different CtfHandler slot. */
++					*num = isRedirected( arg );
++					if ( *num >= 0 && ctf_handler[*num].num == saved.num )
++					{
++						arg->drv = ms_drv;
++						int ret = fatms_drv->funcs->IoLseek( arg, saved.offset, PSP_SEEK_SET );
++						if ( is_bg )
++							trace_bg( "bg-reopen-seek", ret, saved.offset );
++						if ( ret >= 0 )
++						{
++							ctf_handler[*num].offset = ret;
++							return ret;
++						}
++						arg->drv = original_drv;
++						err = ret;
++					}
++					else
++						err = -2;
+ 				}
+ 			}
+ 			else
+-			{
+-				log( "failed in reopen ctf theme file!\n" );
+ 				err = -2;
+-			}
+ 		}
+ 		else
+-		{
+-			log( "ctf theme file changed!\nori %08x now: %08x\n", ctf_sig, sig );
+ 			err = -3;
+-		}
+-	}
+-	else
+-	{
+-		log( "ctf theme file removed!\n" );
+-		err = -4;
+-	}
+-	lflash_drv->funcs->IoClose( arg );
++	}
++	if ( is_bg )
++		trace_bg( "bg-reopen-failed", err, saved.offset );
++	if ( opened )
++		lflash_drv->funcs->IoClose( arg );
+ 	uninstall_cxmb();
+-	lflash_drv->funcs->IoOpen( arg, ctf_header[tmp.num].name, PSP_O_RDONLY, 0644 );
+-	log( "uninstalled!\n" );
++	IoOpen( arg, file, PSP_O_RDONLY, 0644 );
+ 	return err;
+ }
+ 
+@@ -368,12 +463,17 @@
+ 	int num = isRedirected( arg );
+ 	if( num >= 0 && arg->fs_num == 0 )
+ 	{
++		int is_bg = !cmpistr( ctf_header[ctf_handler[num].num].name, BG_RESOURCE );
++		int reopened = 0;
+ 		arg->drv = ms_drv;
+     int ret = fatms_drv->funcs->IoLseek( arg, 0, PSP_SEEK_CUR );
+ 		if ( ret < 0 )
+ 		{
+ 			log( "error: %08x when read %s\n", ret, ctf_header[ctf_handler[num].num].name );
++			if ( is_bg )
++				trace_bg( "bg-read-seek", ret, 0 );
+ 			arg->drv = drv;
++			reopened = 1;
+ 			ret = IoReopen( arg, &num );
+ 			if ( ret < 0 )
+ 			{
+@@ -386,8 +486,11 @@
+ 			sub = 0;
+ 		}
+ 		ret =  fatms_drv->funcs->IoRead( arg, data, len - sub );
+-		ctf_handler[num].offset += ret;
++		if ( ret >= 0 )
++			ctf_handler[num].offset += ret;
+ 		arg->drv = drv;
++		if ( is_bg && ( reopened || ret < 0 ) )
++			trace_bg( "bg-read", ret, len - sub );
+ 		return ret;
+ 	}
+ 	int ret = IoRead( arg, data, len );
+@@ -405,6 +508,8 @@
+ 		if ( ret < 0 )
+ 		{
+ 			log( "error: %08x when seek %s\n", ret, ctf_header[ctf_handler[num].num].name );
++			if ( !cmpistr( ctf_header[ctf_handler[num].num].name, BG_RESOURCE ) )
++				trace_bg( "bg-seek-error", ret, 0 );
+ 			arg->drv = drv;
+ 			ret = IoReopen( arg, &num );
+ 			if ( ret < 0 )
+@@ -466,7 +571,7 @@
+ 	{
+ 		arg->drv = ms_drv;
+ 		handler_count --;
+-		memcpy( &ctf_handler[num], &ctf_handler[num + 1], sizeof( CtfHandler ) * ( handler_count - num ) );
++		memmove( &ctf_handler[num], &ctf_handler[num + 1], sizeof( CtfHandler ) * ( handler_count - num ) );
+     int ret = fatms_drv->funcs->IoClose( arg );
+ 		arg->drv = drv;
+ 		return ret;
+@@ -481,7 +586,7 @@
+ 		}
+ 		else
+ 		{
+-      char stmp[4];
++      char stmp[5];
+ 			sceIoWrite( fd, selected_theme_file, strlen( selected_theme_file ) );
+ 			log("patpat:ctf_drive:%s selected_theme_file:%s\n", ctf_drive, selected_theme_file);
+ 			sprintf(stmp, "\n%s", ctf_drive);
+@@ -812,7 +917,7 @@
+ 	}
+ 	
+ 	unsigned int magic;
+-	sceIoLseek( fd, 0x10, PSP_SEEK_SET );
++	sceIoLseek( fd, CTF_MAGIC_OFFSET, PSP_SEEK_SET );
+ 	sceIoRead( fd, &magic, 4 );
+ 	if ( magic != cxmb_magic )
+ 	{
+@@ -840,6 +945,7 @@
+ 	
+ 	ctf_handler = sceKernelAllocHeapMemory( mem_id, sizeof( CtfHandler ) * 32 );
+ 	memset( ctf_handler, 0, sizeof( CtfHandler ) * 32 );
++	start_bg_trace();
+ 	
+ 	return 0;
+ }
+@@ -885,5 +991,14 @@
+ 
+ int module_stop( SceSize args, void *argp )
+ {
++	bg_trace_enabled = 0;
++	if ( bg_trace_worker >= 0 )
++	{
++		SceUInt timeout = 500000;
++		if ( sceKernelWaitThreadEnd( bg_trace_worker, &timeout ) < 0 )
++			sceKernelTerminateDeleteThread( bg_trace_worker );
++		else
++			sceKernelDeleteThread( bg_trace_worker );
++	}
+ 	return 0;
+ }
+--- a/utils.c
++++ b/utils.c
+@@ -40,6 +40,11 @@
+ #include "syspatch.h"
+ #include "utils.h"
+ 
++static int ascii_tolower( unsigned char ch )
++{
++	return ch >= 'A' && ch <= 'Z' ? ch + ( 'a' - 'A' ) : ch;
++}
++
+ const char * endwithistr( const char * str1, const char * str2 )
+ {
+ 	if ( !*str2 || strlen( str2 ) > strlen( str1 ) )
+@@ -49,7 +54,7 @@
+ 	const char * ostr1, * ostr2;
+ 	for ( ostr1 = str1 + strlen( str1 ) - 1, ostr2 = str2 + strlen( str2 ) - 1; ostr1 >= str1 && ostr2 >= str2; ostr1 -- , ostr2 --)
+ 	{
+-		if ( tolower( *ostr1 ) != tolower( *ostr2 ) )
++		if ( ascii_tolower( *ostr1 ) != ascii_tolower( *ostr2 ) )
+ 		{
+ 			break;
+ 		}
+@@ -65,7 +70,7 @@
+ {
+ 	for( ; *str1 && *str2; str1 ++, str2 ++ )
+ 	{
+-		if ( tolower( *str1 ) != tolower( *str2 ) )
++		if ( ascii_tolower( *str1 ) != ascii_tolower( *str2 ) )
+ 			return 1;
+ 	}
+ 	if ( *str1 != *str2 )
+--- a/Makefile
++++ b/Makefile
+@@ -40,8 +40,8 @@
+ INCDIR			= inc_lib
+ LIBDIR			= inc_lib
+ 
+-LDFLAGS			= -mno-crt0 -nostartfiles
+-LIBS			= -lpspsystemctrl_kernel
++LDFLAGS			= -nostartfiles
++LIBS			= -lpspsystemctrl_kernel -lgcc
+ CFLAGS			= -Os -G0 -Wall -fno-strict-aliasing -fno-builtin-printf
+ CXXFLAGS		= $(CFLAGS) -fno-exceptions -fno-rtti
+ ASFLAGS			= $(CFLAGS)

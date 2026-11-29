@@ -1,0 +1,3 @@
+vsh, ms0:/SEPLUGINS/cxmb/cxmb.prx, on
+vsh, ms0:/SEPLUGINS/blue-flame-timing.prx, on
+vsh, ms0:/SEPLUGINS/blue-flame-row-compatible.prx, on

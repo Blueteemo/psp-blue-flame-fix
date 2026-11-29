@@ -1,0 +1,50 @@
+# 在电脑上重建
+
+以下命令从仓库根目录执行。当前逐字节重建已在 macOS arm64 上验证。输入文件、版本与发布产物的对应关系在 [manifest.json](../manifest.json)。
+
+## 亮度补丁
+
+先下载同一份原版主题。[Blue_Flame.660 Fix.ctf](https://www.pspunk.com/files/theme/ctf/Blue_Flame.660%20Fix.ctf)
+
+使用自己的 6.61 PSP 更新包或已导出的 Stock 6.61 资源。所需的是 PSP Street 资源树中的 `F0/vsh/resource/sysconf_plugin.rco`，SHA-256 应为 `e1097d45cc44305959cf26a7d732eb674ab0ab4382dab893f5d9b3cc604d31af`。已经验证过的非 Go 更新包 SHA-256 是 `dc23a6dabdaed40bbfaad811d1f170346b911ba9750478fe5928d9f10c94f552`。如从更新包提取，可在电脑上执行以下命令。[pspdecrypt](https://github.com/John-K/pspdecrypt)
+
+```sh
+mkdir -p build
+pspdecrypt -O build/stock-661 /path/to/661.PBP
+shasum -a 256 build/stock-661/F0/vsh/resource/sysconf_plugin.rco
+```
+
+用 Xcode Command Line Tools、Git 和 Python 3.9+ 构建补丁所需的 RCOMage。工具脚本从两份上游检出导出锁定的版本，不改动原检出。Linux 下的源码构建还需要 libxml2、zlib 的开发文件和 pkg-config，本次逐字节校验使用 macOS。
+
+```sh
+mkdir -p build/deps
+git clone https://github.com/kakaroto/RCOMage.git build/deps/RCOMage
+git clone https://github.com/John-K/pspdecrypt.git build/deps/pspdecrypt
+python3 tools/build_rcomage.py build/deps/RCOMage build/deps/pspdecrypt build/rcomage
+python3 tools/patch_theme.py \
+  "/path/to/Blue_Flame.660 Fix.ctf" \
+  build/stock-661/F0/vsh/resource/sysconf_plugin.rco \
+  build/BLUE_FLAME.ctf --rcomage build/rcomage/rcomage
+```
+
+成功时才会写出 `build/BLUE_FLAME.ctf`。预期 SHA-256 为 `33137a97db79219dc7109dbea019c5ae04430d12132fac7268308a0314e14731`。脚本替换 CTF 里的一个设置资源，向主题的资源结构补上原厂亮度页面和 12 种语言的四条文案。6.60 CTF 标记、预览图和其余 22 个主题条目沿用输入文件。
+
+## PSP 插件
+
+安装 PSPDev 后，将 `PSPDEV` 指向工具链根目录，并将 `$PSPDEV/bin` 加入 PATH。验证使用 GCC 15.2.0、PSPSDK `c3da4314d783ac26323e5cdaf8163ac369c2089d`，原验证工具链压缩包 SHA-256 为 `066a20cf743bcf9ff948cc8c2f1204ad705ad018e9f80ccd444e488f44bc22c8`。[PSPDev v20261101](https://github.com/pspdev/pspdev/releases/tag/v20261101) · [macOS arm64 工具链](https://github.com/pspdev/pspdev/releases/download/v20261101/pspdev-macos-latest-arm64.tar.gz)
+
+```sh
+python3 tools/build_plugins.py
+```
+
+构建脚本在临时目录编译，校验通过后将三个 PRX 写到 `build/plugins`。依赖非标准 dylib 路径的 macOS 工具链可传 `--mac-toolchain-libs /path/to/lib`。CXMB 的原始源码快照和对应的有序补丁都在 `cxmb/`。菜单插件的构建名为 `blue-flame-row-wake.prx`，输出使用已验收的装卡文件名 `blue-flame-row-compatible.prx`。
+
+## 打包
+
+在干净的源码提交上创建版本标签后，使用标签的内容生成源码 ZIP。安装 ZIP 从已通过 manifest 哈希核对的 PRX 以及同一个标签中的配置示例和补丁工具生成。
+
+```sh
+python3 tools/package_release.py v0.1.0 --plugins build/plugins --output dist/v0.1.0
+cd dist/v0.1.0
+shasum -a 256 -c SHA256SUMS
+```

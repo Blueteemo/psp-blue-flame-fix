@@ -1,0 +1,11 @@
+/build/
+/dist/
+__pycache__/
+*.ctf
+*.rco
+*.pbp
+*.prx
+*.o
+*.elf
+.DS_Store
+._*
