@@ -31,6 +31,22 @@ python3 tools/patch_theme.py \
 
 The script writes `build/BLUE_FLAME.ctf` after verifying that its SHA-256 matches `33137a97db79219dc7109dbea019c5ae04430d12132fac7268308a0314e14731`. It updates one settings resource with the stock brightness page and four strings in 12 languages. The output retains the original 6.60 CTF marker, preview image, and other 22 theme entries.
 
+## Optional ISO launch transition
+
+After building RCOMage, run this command with the same original theme and 6.61 resource. The build decodes the gameboot from the original CTF and creates an indexed texture from its last frame. It uses the limited-range playback conversion and checks the generated resource and CTF against the hardware-tested build.
+
+```sh
+python3 -m venv build/venv
+build/venv/bin/python -m pip install Pillow==11.3.0 imageio-ffmpeg==0.6.0
+mkdir -p build/iso-transition
+build/venv/bin/python tools/patch_theme.py \
+  "/path/to/Blue_Flame.660 Fix.ctf" \
+  build/stock-661/F0/vsh/resource/sysconf_plugin.rco \
+  build/iso-transition/BLUE_FLAME.ctf --rcomage build/rcomage/rcomage --iso-transition
+```
+
+The tested output SHA-256 is `a7c2be496ddddd3de46261607484ebee33c3c939568fdef8a3dd1425244a47d5`. The pinned `imageio-ffmpeg` wheel supplies FFmpeg 7.1 on macOS arm64. To use your own FFmpeg 7.1 executable, keep Pillow installed and pass `--ffmpeg /path/to/ffmpeg`. A build with different output stops before writing the CTF.
+
 ## PSP plugins
 
 Use the source ZIP or repository for this step. Install PSPDev, set `PSPDEV` to the toolchain root, and add `$PSPDEV/bin` to PATH. The verified toolchain used GCC 15.2.0 and PSPSDK revision `c3da4314d783ac26323e5cdaf8163ac369c2089d`. The toolchain archive's SHA-256 is `066a20cf743bcf9ff948cc8c2f1204ad705ad018e9f80ccd444e488f44bc22c8`. [PSPDev v20261101](https://github.com/pspdev/pspdev/releases/tag/v20261101) · [macOS arm64 toolchain](https://github.com/pspdev/pspdev/releases/download/v20261101/pspdev-macos-latest-arm64.tar.gz)
@@ -39,14 +55,14 @@ Use the source ZIP or repository for this step. Install PSPDev, set `PSPDEV` to 
 python3 tools/build_plugins.py
 ```
 
-The build runs in a temporary directory and writes the three PRXs to `build/plugins` after their hashes match. On macOS, pass `--mac-toolchain-libs /path/to/lib` if the toolchain uses a custom dylib directory. The upstream CXMB snapshot and its ordered patches are under `cxmb/`. The menu plugin builds as `blue-flame-row-wake.prx` and is packaged under the filename used on the tested Memory Stick, `blue-flame-row-compatible.prx`.
+The build runs in a temporary directory and writes all four PRXs to `build/plugins` after their hashes match. On macOS, pass `--mac-toolchain-libs /path/to/lib` if the toolchain uses a custom dylib directory. The upstream CXMB snapshot and its ordered patches are under `cxmb/`. The menu plugin builds as `blue-flame-row-wake.prx` and is packaged under the filename used on the tested Memory Stick, `blue-flame-row-compatible.prx`.
 
 ## Release packaging
 
 Use a clean Git checkout at the release tag. The source ZIP contains the tagged tree. The install ZIP contains the validated PRXs and the configuration examples and patch tools from that same tag.
 
 ```sh
-python3 tools/package_release.py v0.1.0 --plugins build/plugins --output dist/v0.1.0
-cd dist/v0.1.0
+python3 tools/package_release.py v0.2.0 --plugins build/plugins --output dist/v0.2.0
+cd dist/v0.2.0
 shasum -a 256 -c SHA256SUMS
 ```

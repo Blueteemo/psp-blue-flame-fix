@@ -13,12 +13,14 @@ PATHS = {
     "cxmb.prx": "SEPLUGINS/cxmb/cxmb.prx",
     "blue-flame-timing.prx": "SEPLUGINS/blue-flame-timing.prx",
     "blue-flame-row-compatible.prx": "SEPLUGINS/blue-flame-row-compatible.prx",
+    "blue-flame-iso-transition.prx": "SEPLUGINS/blue-flame-iso-transition.prx",
 }
 INSTALL_FILES = (
     "README.md", "README.zh-CN.md", "LICENSE", "NOTICE", "manifest.json",
-    "config/PLUGINS.example.TXT", "config/conf.example.txt",
+    "config/PLUGINS.example.TXT", "config/PLUGINS.iso-transition.TXT", "config/conf.example.txt",
     "docs/build.md", "docs/build.zh-CN.md", "docs/release-notes.md",
     "tools/build_rcomage.py", "tools/rcomage-rlz.patch", "tools/RCOMage-COPYING", "tools/patch_theme.py",
+    "tools/iso_transition.py",
 )
 
 

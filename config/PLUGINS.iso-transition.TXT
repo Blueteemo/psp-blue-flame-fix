@@ -1,0 +1,1 @@
+vsh, ms0:/SEPLUGINS/blue-flame-iso-transition.prx, on

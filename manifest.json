@@ -1,15 +1,20 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "cxmb_upstream": "11c628cfc753ef870da6b33960565821ec03fe34",
   "theme": {
     "url": "https://www.pspunk.com/files/theme/ctf/Blue_Flame.660%20Fix.ctf",
     "source_sha256": "0d303c2dc51e33d48f4602d507bdfa9711614de28c5a585c2c172d5c22f9e331",
     "stock_resource_sha256": "e1097d45cc44305959cf26a7d732eb674ab0ab4382dab893f5d9b3cc604d31af",
-    "patched_sha256": "33137a97db79219dc7109dbea019c5ae04430d12132fac7268308a0314e14731"
+    "patched_sha256": "33137a97db79219dc7109dbea019c5ae04430d12132fac7268308a0314e14731",
+    "iso_transition": {
+      "opening_resource_sha256": "795ef953d8bd0484fc54d4d809da51bb59c240ac7fd82697f0fe04594b6fdfcc",
+      "patched_sha256": "a7c2be496ddddd3de46261607484ebee33c3c939568fdef8a3dd1425244a47d5"
+    }
   },
   "plugins": {
     "cxmb.prx": "c4d7ec8cab4546c69931b35011d7e59637ed97df7f6e1799f78d1fc4413fc2a5",
     "blue-flame-timing.prx": "e8bb55c066bc39bcc90fee4487beb732a1bfc734796073ef1a53daacf4aeac18",
-    "blue-flame-row-compatible.prx": "70f82f6901f5a09fa9920aff2a406e3d2aaebd4ed6c38969a3406478f9feb9a9"
+    "blue-flame-row-compatible.prx": "70f82f6901f5a09fa9920aff2a406e3d2aaebd4ed6c38969a3406478f9feb9a9",
+    "blue-flame-iso-transition.prx": "e6d54142c97303debf88590c69764d06df52ed0b2fa69b7ddac2a38fee6b6dac"
   }
 }

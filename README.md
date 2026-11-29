@@ -4,7 +4,9 @@
 
 This project repairs the Backlight Brightness menu in Blue Flame on the PSP Street E1000. It restores the wallpaper and animated character layer after waking from suspend, reduces the wait for the picture to return, and hides the menu items that briefly appear early in the Game, Photo, and Music columns.
 
-**Tested on a PSP Street E1000 with 6.61 ARK**, using the modified CXMB and both companion plugins from this project. A short upward animation can still appear as the picture returns. Other models, firmware versions, and themes have yet to be verified. The delay in reporting free space on the Memory Stick is outside the scope of this release.
+v0.2.0 adds an **optional ISO launch transition**. When ARK starts an ISO that would otherwise show a white screen after gameboot, the last frame of the animation carries through the original fade. Games with a dedicated warning image still show it.
+
+**Tested on a PSP Street E1000 with 6.61 ARK**. A short upward animation can still appear when waking from suspend. Other models, firmware versions, and themes have yet to be verified.
 
 ## Original theme
 
@@ -16,16 +18,22 @@ The expected SHA-256 is `0d303c2dc51e33d48f4602d507bdfa9711614de28c5a585c2c172d5
 
 1. Use the build guide to generate `BLUE_FLAME.ctf` from the original theme. Check that the reported SHA-256 matches [manifest.json](manifest.json).
 2. Back up the existing theme, CXMB plugin and configuration, and `SEPLUGINS/PLUGINS.TXT` from the Memory Stick. Copy the generated theme to `PSP/THEME/BLUE_FLAME.ctf`.
-3. Extract the install ZIP and copy the three PRXs under `SEPLUGINS/` to the corresponding locations on the card. Merge the three entries from [PLUGINS.example.TXT](config/PLUGINS.example.TXT) into your ARK plugin configuration. Keep their order as CXMB, wake timing, and menu fix. If a path already has an entry, enable that entry. All three plugins run in VSH.
+3. Extract the install ZIP. Copy the base plugins and merge their entries into your ARK plugin configuration in the order shown in the [base plugin example](config/PLUGINS.example.TXT). If a path already has an entry, enable that entry.
 4. Select Blue Flame. The companion plugins expect `SEPLUGINS/cxmb/conf.txt` to match [conf.example.txt](config/conf.example.txt) byte for byte, including path case and the absence of a final newline. Fully restart the PSP. Test Backlight Brightness, then select Memory Stick in Game, Photo, or Music and briefly slide the power switch to suspend. Wake the PSP to test the fix.
 
-To roll back, disable the three entries in ARK's Plugins Manager, restore your backed-up CXMB, plugin configuration, and theme, then fully restart. If the XMB is inaccessible, disable the plugins from the recovery menu. [ARK Recovery](https://github.com/PSP-Archive/ARK-4/wiki/Recovery)
+To roll back the base fixes, disable their entries in ARK's Plugins Manager, restore your backed-up CXMB, plugin configuration, and theme, then fully restart. If the XMB is inaccessible, disable the plugins from the recovery menu. [ARK Recovery](https://github.com/PSP-Archive/ARK-4/wiki/Recovery)
+
+### Optional ISO launch transition
+
+1. Build the theme with `--iso-transition` using the [build guide](docs/build.md#optional-iso-launch-transition). Back up and replace `PSP/THEME/BLUE_FLAME.ctf`.
+2. Copy `SEPLUGINS/blue-flame-iso-transition.prx` from the install ZIP. Append the [ISO transition entry](config/PLUGINS.iso-transition.TXT) to your ARK configuration after the base plugins.
+3. Fully restart the PSP and launch an ISO. To revert this feature, disable its entry, restore your brightness-patched CTF and restart.
 
 ## Release files and source
 
-The install ZIP contains the three plugins, configuration examples, and the theme patch tools. The source ZIP comes from the matching Git tag and can rebuild the plugins. [manifest.json](manifest.json) records the hashes of the plugins and the theme patch inputs and output. Verify the ZIP downloads against `SHA256SUMS` from the release.
+The install ZIP contains the plugins, configuration examples, and theme build tools. The source ZIP comes from the matching Git tag and can rebuild the plugins. [manifest.json](manifest.json) records the hashes of the plugins and theme builds. Verify the ZIP downloads against `SHA256SUMS` from the release.
 
-Supply your own theme and Sony firmware resource files to rebuild the CTF locally.
+Supply your own theme and 6.61 firmware resource to build the CTF locally. The optional build extracts the final frame from the original theme's gameboot.
 
 ## Credits and license
 

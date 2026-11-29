@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the three PSP plugins from a clean work directory."""
+"""Build the PSP plugins from a clean work directory."""
 import argparse
 from hashlib import sha256
 import json
@@ -32,6 +32,7 @@ def run_build(source, output, mac_libs):
             ("cxmb.prx", cxmb / "cxmb.prx"),
             ("blue-flame-timing.prx", build / "plugins/timing/blue-flame-timing.prx"),
             ("blue-flame-row-compatible.prx", build / "plugins/menu/blue-flame-row-wake.prx"),
+            ("blue-flame-iso-transition.prx", build / "plugins/iso-transition/blue-flame-iso-transition.prx"),
         ):
             subprocess.run(args, cwd=path.parent, check=True)
             artifacts[name] = path.read_bytes()

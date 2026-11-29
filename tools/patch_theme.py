@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Rebuild the tested Blue Flame CTF using the user's theme and firmware resource."""
+"""Rebuild Blue Flame using the user's theme and 6.61 firmware resource."""
 import argparse
 from copy import deepcopy
 from hashlib import sha1, sha256
+import json
 from pathlib import Path
 from struct import Struct, pack_into, unpack_from
 from subprocess import CalledProcessError, run
@@ -43,8 +44,8 @@ def find_resource(table, name):
     raise ValueError(f"CTF entry not found: {name.decode()}")
 
 
-def replace_resource(source, table_start, table, replacement):
-    index, offset, size = find_resource(table, RESOURCE)
+def replace_resource(source, table_start, table, replacement, name=RESOURCE):
+    index, offset, size = find_resource(table, name)
     delta = len(replacement) - size
     for i, (_, start, length) in enumerate(RECORD.iter_unpack(bytes(table))):
         updated_start = start + delta if start > offset else start
@@ -94,13 +95,31 @@ def rebuild_rco(rcomage, original, stock, work):
     return rebuilt.read_bytes()
 
 
+def add_iso_transition(baseline, rcomage, ffmpeg, work, expected_rco):
+    from iso_transition import GAMEBOOT, OPENING, rebuild_rco
+
+    table_start, table = ctf_directory(baseline)
+    _, opening, opening_size = find_resource(table, OPENING)
+    _, gameboot, gameboot_size = find_resource(table, GAMEBOOT)
+    resource = rebuild_rco(
+        baseline[opening:opening + opening_size],
+        baseline[gameboot:gameboot + gameboot_size],
+        rcomage, ffmpeg, work, expected_rco,
+    )
+    return replace_resource(baseline, table_start, table, resource, OPENING)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("original_ctf", type=Path)
     parser.add_argument("stock_661_sysconf_rco", type=Path)
     parser.add_argument("output_ctf", type=Path)
     parser.add_argument("--rcomage", type=Path, required=True, help="RCOMage with the RLZ reader built for this project")
+    parser.add_argument("--iso-transition", action="store_true", help="Include the optional ISO launch transition")
+    parser.add_argument("--ffmpeg", help="FFmpeg executable for --iso-transition (defaults to imageio-ffmpeg)")
     args = parser.parse_args()
+    if args.ffmpeg and not args.iso_transition:
+        parser.error("--ffmpeg requires --iso-transition.")
     try:
         if args.output_ctf.exists():
             raise ValueError(f"Output already exists: {args.output_ctf}")
@@ -108,16 +127,30 @@ def main():
         stock = checked_bytes(args.stock_661_sysconf_rco, STOCK)
         table_start, table = ctf_directory(source)
         _, position, size = find_resource(table, RESOURCE)
+        rcomage = args.rcomage.resolve()
         with TemporaryDirectory(prefix="blue-flame-theme-") as temporary:
-            resource = rebuild_rco(args.rcomage.resolve(), source[position:position + size], stock, Path(temporary))
-        rebuilt = replace_resource(source, table_start, table, resource)
-        actual = sha256(rebuilt).hexdigest()
-        if actual != EXPECTED:
-            raise ValueError(f"Rebuild differs from the tested CTF ({actual}); no output was written.")
+            work = Path(temporary)
+            resource = rebuild_rco(rcomage, source[position:position + size], stock, work)
+            rebuilt = replace_resource(source, table_start, table, resource)
+            actual = sha256(rebuilt).hexdigest()
+            if actual != EXPECTED:
+                raise ValueError(f"Brightness rebuild differs from the tested CTF ({actual}).")
+            if args.iso_transition:
+                ffmpeg = args.ffmpeg
+                if ffmpeg is None:
+                    from imageio_ffmpeg import get_ffmpeg_exe
+
+                    ffmpeg = get_ffmpeg_exe()
+                manifest = json.loads((Path(__file__).resolve().parent.parent / "manifest.json").read_text())
+                iso = manifest["theme"]["iso_transition"]
+                rebuilt = add_iso_transition(rebuilt, rcomage, ffmpeg, work, iso["opening_resource_sha256"])
+                actual = sha256(rebuilt).hexdigest()
+                if actual != iso["patched_sha256"]:
+                    raise ValueError(f"ISO transition rebuild differs from the tested CTF ({actual}).")
         with args.output_ctf.open("xb") as output:
             output.write(rebuilt)
         print(f"{actual}  {args.output_ctf}")
-    except (CalledProcessError, OSError, ValueError) as error:
+    except (CalledProcessError, OSError, ValueError, ImportError) as error:
         parser.exit(1, f"{error}\n")
 
 

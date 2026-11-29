@@ -1,4 +1,4 @@
-Project code, including the changes to CXMB and the two PSP plugins:
+Project code, including the changes to CXMB and the companion PSP plugins:
 GNU General Public License, version 3 or (at your option) any later version.
 
 CXMB upstream snapshot:
@@ -16,3 +16,7 @@ https://github.com/John-K/pspdecrypt/tree/c156627db7634d395c380c0a9589130f603307
 
 Blue Flame, by EZNOIR, and the firmware resource are separate inputs.
 https://www.pspunk.com/psp-ctf-themes/
+
+ISO transition frame conversion follows the limited-range playback behavior
+verified against the PPSSPP MediaEngine.
+https://github.com/hrydgard/ppsspp/blob/9416bbcab0d7/Core/HW/MediaEngine.cpp#L605-L635

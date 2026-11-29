@@ -1,27 +1,19 @@
-# v0.1.0
+# v0.2.0
 
 [简体中文](#简体中文)
 
 ## English
 
-This release was verified on a PSP Street E1000 running 6.61 ARK.
+v0.2.0 adds an optional fix for the white flash after the Blue Flame gameboot when launching an ISO from ARK. The last frame now carries into the original fade with matching black levels. Games with a dedicated warning image continue to show it.
 
-- Restores Blue Flame's Backlight Brightness page and level labels while keeping the theme's original appearance.
-- Restores the dynamic wallpaper and animated character layer after waking from suspend, with a shorter wait.
-- Hides the temporary items that appear early in Game, Photo, and Music when Memory Stick is selected. A short upward animation may still appear as the picture returns.
+The ISO transition was accepted on a PSP Street E1000 running 6.61 ARK. The brightness and wake fixes from v0.1.0 still ship with their verified binaries. Build the optional CTF from the original Blue Flame and your own 6.61 resource, then enable the separate VSH plugin. The build derives the last frame from the original theme locally. The generated CTF and plugin match the hardware-tested files byte for byte.
 
-The install ZIP contains the modified CXMB, both companion PRXs, example configuration, and theme patch tools. See `README.md` for installation and rollback and `docs/build.md` for rebuilding the theme.
-
-The three PRXs and the CTF produced by the patch tools were rebuilt from clean sources. Their SHA-256 hashes match the files verified on the PSP. Other models, firmware versions, and themes have yet to be verified.
+[Installation](../README.md) · [Build guide](build.md) · [Checksums](../manifest.json)
 
 ## 简体中文
 
-适用于已验收的 PSP Street E1000 / 6.61 ARK 配置。
+v0.2.0 新增可选的 ISO 启动过渡，修复 ARK 启动 ISO 时 Blue Flame 动画末尾的白闪。改用黑位匹配的末帧接上原来的淡出。有正式警告图的游戏仍会显示警告图。
 
-- 在 Blue Flame 的主题设置资源中补齐亮度页面和档位文案，保留原来的主题外观。
-- 短拨休眠唤醒后恢复动态背景和角色层，并缩短等待时间。
-- 光标停在记忆棒时，游戏、照片和音乐栏不再提前画出临时菜单项。恢复瞬间仍可能看到上滑动画。
+已在 PSP Street E1000 / 6.61 ARK 上验收。v0.1.0 的亮度和唤醒修复沿用已验收的插件。使用原版 Blue Flame 和自备的 6.61 资源生成可选的 CTF，然后启用独立 VSH 插件。末帧由原版主题在电脑上生成。生成的 CTF 和插件与真机验收文件逐字节一致。
 
-安装包内有改版 CXMB、两个配套 PRX、启用配置示例和亮度补丁工具。安装和回退见 `README.zh-CN.md`，原版主题重建步骤见 `docs/build.zh-CN.md`。
-
-三份 PRX 和补丁生成的 CTF 均从干净源码重建并通过 SHA-256 核对，和 PSP 真机验收的文件逐字节一致。其他机型、固件和主题尚未验证。
+[安装说明](../README.zh-CN.md) · [构建说明](build.zh-CN.md) · [校验值](../manifest.json)
