@@ -15,8 +15,9 @@ PATHS = {
     "blue-flame-row-compatible.prx": "SEPLUGINS/blue-flame-row-compatible.prx",
 }
 INSTALL_FILES = (
-    "README.md", "LICENSE", "NOTICE", "manifest.json",
-    "config/PLUGINS.example.TXT", "config/conf.example.txt", "docs/build.md", "docs/release-notes.md",
+    "README.md", "README.zh-CN.md", "LICENSE", "NOTICE", "manifest.json",
+    "config/PLUGINS.example.TXT", "config/conf.example.txt",
+    "docs/build.md", "docs/build.zh-CN.md", "docs/release-notes.md",
     "tools/build_rcomage.py", "tools/rcomage-rlz.patch", "tools/RCOMage-COPYING", "tools/patch_theme.py",
 )
 

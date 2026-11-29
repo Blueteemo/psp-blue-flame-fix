@@ -1,12 +1,14 @@
-# 在电脑上重建
+[简体中文](build.zh-CN.md) · [Back to README](../README.md)
 
-以下命令从仓库根目录执行。当前逐字节重建已在 macOS arm64 上验证。输入文件、版本与发布产物的对应关系在 [manifest.json](../manifest.json)。
+# Build on a computer
 
-## 亮度补丁
+Run the commands below from the package or repository root. The byte-for-byte rebuild was verified on macOS arm64. [manifest.json](../manifest.json) lists the input and output hashes for this release.
 
-先下载同一份原版主题。[Blue_Flame.660 Fix.ctf](https://www.pspunk.com/files/theme/ctf/Blue_Flame.660%20Fix.ctf)
+## Theme brightness patch
 
-使用自己的 6.61 PSP 更新包或已导出的 Stock 6.61 资源。所需的是 PSP Street 资源树中的 `F0/vsh/resource/sysconf_plugin.rco`，SHA-256 应为 `e1097d45cc44305959cf26a7d732eb674ab0ab4382dab893f5d9b3cc604d31af`。已经验证过的非 Go 更新包 SHA-256 是 `dc23a6dabdaed40bbfaad811d1f170346b911ba9750478fe5928d9f10c94f552`。如从更新包提取，可在电脑上执行以下命令。[pspdecrypt](https://github.com/John-K/pspdecrypt)
+Download the original theme. [Blue_Flame.660 Fix.ctf](https://www.pspunk.com/files/theme/ctf/Blue_Flame.660%20Fix.ctf)
+
+Use your own 6.61 PSP updater or a previously extracted stock 6.61 resource. The required file is `F0/vsh/resource/sysconf_plugin.rco` from the PSP Street firmware tree. Its expected SHA-256 is `e1097d45cc44305959cf26a7d732eb674ab0ab4382dab893f5d9b3cc604d31af`. The non-Go updater used for verification has SHA-256 `dc23a6dabdaed40bbfaad811d1f170346b911ba9750478fe5928d9f10c94f552`. To extract the resource from the updater on your computer, run the commands below. [pspdecrypt](https://github.com/John-K/pspdecrypt)
 
 ```sh
 mkdir -p build
@@ -14,7 +16,7 @@ pspdecrypt -O build/stock-661 /path/to/661.PBP
 shasum -a 256 build/stock-661/F0/vsh/resource/sysconf_plugin.rco
 ```
 
-用 Xcode Command Line Tools、Git 和 Python 3.9+ 构建补丁所需的 RCOMage。工具脚本从两份上游检出导出锁定的版本，不改动原检出。Linux 下的源码构建还需要 libxml2、zlib 的开发文件和 pkg-config，本次逐字节校验使用 macOS。
+On macOS, use Xcode Command Line Tools, Git, and Python 3.9 or later to build the patched RCOMage. The script exports pinned revisions from the upstream checkouts and leaves those checkouts intact. On Linux the builder also needs libxml2 and zlib development files, plus pkg-config. The byte-for-byte test for this release used macOS.
 
 ```sh
 mkdir -p build/deps
@@ -27,21 +29,21 @@ python3 tools/patch_theme.py \
   build/BLUE_FLAME.ctf --rcomage build/rcomage/rcomage
 ```
 
-成功时才会写出 `build/BLUE_FLAME.ctf`。预期 SHA-256 为 `33137a97db79219dc7109dbea019c5ae04430d12132fac7268308a0314e14731`。脚本替换 CTF 里的一个设置资源，向主题的资源结构补上原厂亮度页面和 12 种语言的四条文案。6.60 CTF 标记、预览图和其余 22 个主题条目沿用输入文件。
+The script writes `build/BLUE_FLAME.ctf` after verifying that its SHA-256 matches `33137a97db79219dc7109dbea019c5ae04430d12132fac7268308a0314e14731`. It updates one settings resource with the stock brightness page and four strings in 12 languages. The output retains the original 6.60 CTF marker, preview image, and other 22 theme entries.
 
-## PSP 插件
+## PSP plugins
 
-安装 PSPDev 后，将 `PSPDEV` 指向工具链根目录，并将 `$PSPDEV/bin` 加入 PATH。验证使用 GCC 15.2.0、PSPSDK `c3da4314d783ac26323e5cdaf8163ac369c2089d`，原验证工具链压缩包 SHA-256 为 `066a20cf743bcf9ff948cc8c2f1204ad705ad018e9f80ccd444e488f44bc22c8`。[PSPDev v20261101](https://github.com/pspdev/pspdev/releases/tag/v20261101) · [macOS arm64 工具链](https://github.com/pspdev/pspdev/releases/download/v20261101/pspdev-macos-latest-arm64.tar.gz)
+Use the source ZIP or repository for this step. Install PSPDev, set `PSPDEV` to the toolchain root, and add `$PSPDEV/bin` to PATH. The verified toolchain used GCC 15.2.0 and PSPSDK revision `c3da4314d783ac26323e5cdaf8163ac369c2089d`. The toolchain archive's SHA-256 is `066a20cf743bcf9ff948cc8c2f1204ad705ad018e9f80ccd444e488f44bc22c8`. [PSPDev v20261101](https://github.com/pspdev/pspdev/releases/tag/v20261101) · [macOS arm64 toolchain](https://github.com/pspdev/pspdev/releases/download/v20261101/pspdev-macos-latest-arm64.tar.gz)
 
 ```sh
 python3 tools/build_plugins.py
 ```
 
-构建脚本在临时目录编译，校验通过后将三个 PRX 写到 `build/plugins`。依赖非标准 dylib 路径的 macOS 工具链可传 `--mac-toolchain-libs /path/to/lib`。CXMB 的原始源码快照和对应的有序补丁都在 `cxmb/`。菜单插件的构建名为 `blue-flame-row-wake.prx`，输出使用已验收的装卡文件名 `blue-flame-row-compatible.prx`。
+The build runs in a temporary directory and writes the three PRXs to `build/plugins` after their hashes match. On macOS, pass `--mac-toolchain-libs /path/to/lib` if the toolchain uses a custom dylib directory. The upstream CXMB snapshot and its ordered patches are under `cxmb/`. The menu plugin builds as `blue-flame-row-wake.prx` and is packaged under the filename used on the tested Memory Stick, `blue-flame-row-compatible.prx`.
 
-## 打包
+## Release packaging
 
-在干净的源码提交上创建版本标签后，使用标签的内容生成源码 ZIP。安装 ZIP 从已通过 manifest 哈希核对的 PRX 以及同一个标签中的配置示例和补丁工具生成。
+Use a clean Git checkout at the release tag. The source ZIP contains the tagged tree. The install ZIP contains the validated PRXs and the configuration examples and patch tools from that same tag.
 
 ```sh
 python3 tools/package_release.py v0.1.0 --plugins build/plugins --output dist/v0.1.0
