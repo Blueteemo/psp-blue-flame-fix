@@ -22,7 +22,6 @@ PSP_MAIN_THREAD_ATTR(0);
 
 #define THEME_DATA "/vsh/resource/custom_theme.dat"
 #define THEME_SIZE 157456
-#define THEME_OFFSET 4111890
 #define THEME_PATH "/PSP/THEME/BLUE_FLAME.ctf"
 #define THEME_CONFIG "ms0:/SEPLUGINS/cxmb/conf.txt"
 #define CXMB_LOG "/SEPLUGINS/cxmb/blue-flame-resume.log"
@@ -239,6 +238,18 @@ static void forget(PspIoDrvFileArg *arg)
     sceKernelCpuResumeIntr(intr);
 }
 
+/* Directory signatures distinguish the two validated layouts of custom_theme.dat. */
+static int theme_data_offset(const uint32_t header[2])
+{
+    if (header[0] != 0xdead0660)
+        return 0;
+    switch (header[1]) {
+    case 0x527131c7: return 4111890; /* Brightness and wake CTF. */
+    case 0x1af170b5: return 4118826; /* ISO transition CTF. */
+    default: return 0;
+    }
+}
+
 /* Read the CTF directly at startup, independent of CXMB's flash redirection. */
 static int preload_theme(void)
 {
@@ -265,8 +276,21 @@ static int preload_theme(void)
     cache_io_result = fd;
     if (fd < 0)
         return -4;
-    SceOff pos = sceIoLseek(fd, THEME_OFFSET, PSP_SEEK_SET);
-    if (pos != THEME_OFFSET) {
+    SceOff pos = sceIoLseek(fd, 0x10, PSP_SEEK_SET);
+    if (pos != 0x10) {
+        cache_io_result = (int)pos;
+        sceIoClose(fd);
+        return -5;
+    }
+    uint32_t header[2];
+    cache_io_result = sceIoRead(fd, header, sizeof(header));
+    int offset = cache_io_result == sizeof(header) ? theme_data_offset(header) : 0;
+    if (!offset) {
+        sceIoClose(fd);
+        return -9;
+    }
+    pos = sceIoLseek(fd, offset, PSP_SEEK_SET);
+    if (pos != offset) {
         cache_io_result = (int)pos;
         sceIoClose(fd);
         return -5;

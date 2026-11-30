@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "cxmb_upstream": "11c628cfc753ef870da6b33960565821ec03fe34",
   "theme": {
     "url": "https://www.pspunk.com/files/theme/ctf/Blue_Flame.660%20Fix.ctf",
@@ -12,8 +12,8 @@
     }
   },
   "plugins": {
-    "cxmb.prx": "c4d7ec8cab4546c69931b35011d7e59637ed97df7f6e1799f78d1fc4413fc2a5",
-    "blue-flame-timing.prx": "e8bb55c066bc39bcc90fee4487beb732a1bfc734796073ef1a53daacf4aeac18",
+    "cxmb.prx": "79d834089353d2a68f5f27b66ce7ba75749ecf44944c329abc81a6d6671b2bf6",
+    "blue-flame-timing.prx": "374fa8ca0fa0254046094e9eb7716df44540634bacd7db4dc1bdc81b8fd29be0",
     "blue-flame-row-compatible.prx": "70f82f6901f5a09fa9920aff2a406e3d2aaebd4ed6c38969a3406478f9feb9a9",
     "blue-flame-iso-transition.prx": "e6d54142c97303debf88590c69764d06df52ed0b2fa69b7ddac2a38fee6b6dac"
   }

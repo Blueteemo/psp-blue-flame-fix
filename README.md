@@ -4,7 +4,7 @@
 
 This project repairs the Backlight Brightness menu in Blue Flame on the PSP Street E1000. It restores the wallpaper and animated character layer after waking from suspend, reduces the wait for the picture to return, and hides the menu items that briefly appear early in the Game, Photo, and Music columns.
 
-v0.2.0 adds an **optional ISO launch transition**. When ARK starts an ISO that would otherwise show a white screen after gameboot, the last frame of the animation carries through the original fade. Games with a dedicated warning image still show it.
+v0.2.1 adds an **optional ISO launch transition**. When ARK starts an ISO that would otherwise show a white screen after gameboot, the last frame of the animation carries through the original fade. Games with a dedicated warning image still show it. With the ISO transition enabled, the Blue Flame wallpaper and animated character layer are restored when waking from suspend.
 
 **Tested on a PSP Street E1000 with 6.61 ARK**. A short upward animation can still appear when waking from suspend. Other models, firmware versions, and themes have yet to be verified.
 

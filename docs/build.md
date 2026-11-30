@@ -62,7 +62,7 @@ The build runs in a temporary directory and writes all four PRXs to `build/plugi
 Use a clean Git checkout at the release tag. The source ZIP contains the tagged tree. The install ZIP contains the validated PRXs and the configuration examples and patch tools from that same tag.
 
 ```sh
-python3 tools/package_release.py v0.2.0 --plugins build/plugins --output dist/v0.2.0
-cd dist/v0.2.0
+python3 tools/package_release.py v0.2.1 --plugins build/plugins --output dist/v0.2.1
+cd dist/v0.2.1
 shasum -a 256 -c SHA256SUMS
 ```

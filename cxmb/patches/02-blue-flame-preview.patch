@@ -38,11 +38,12 @@
  	if ( sceKernelStartThread( thread, 0, NULL ) < 0 )
  	{
  		bg_trace_enabled = 0;
-@@ -687,6 +689,9 @@
+@@ -687,6 +689,10 @@
  		sceKernelDcacheWritebackInvalidateAll();
  		log( "patched sysconf\n" );
  	}
-+	if (fw_version == FW_661 && ctf_sig == 0x527131c7 &&
++	/* Keep the resume preview active for both released Blue Flame layouts. */
++	if (fw_version == FW_661 && (ctf_sig == 0x527131c7 || ctf_sig == 0x1af170b5) &&
 +	    !cmpistr(theme_file, "/PSP/THEME/BLUE_FLAME.ctf"))
 +		resumePreviewModuleStarted(mod->modname, mod->text_addr);
  	if ( !previous )

@@ -15,7 +15,7 @@ static size_t output_size;
 static unsigned char fixture[THEME_SIZE];
 static const char *config_path, *ctf_path;
 static FILE *preload_file;
-static int preload_reads, wrong_theme, short_ctf, failed_seek, bad_ctf, failed_close;
+static int preload_reads, wrong_theme, short_ctf, failed_seek, bad_ctf, failed_close, bad_header;
 
 int sceKernelCpuSuspendIntr(void) { return nosuspend++; }
 void sceKernelCpuResumeIntr(int original) { assert(nosuspend-- == original + 1); }
@@ -78,14 +78,17 @@ int sceIoClose(SceUID fd)
 int sceIoRead(SceUID fd, void *dst, int len)
 {
     assert((fd == 8 || fd == 9) && preload_file && !nosuspend);
-    if (fd == 9 && short_ctf)
+    int reading_header = fd == 9 && ftello(preload_file) == 0x10;
+    if (fd == 9 && !reading_header && short_ctf)
         return 0;
     if (fd == 9 && len > 8192)
         len = 8192;
     int received = fread(dst, 1, len, preload_file);
     assert(!ferror(preload_file));
-    if (received && ((fd == 8 && wrong_theme) || (fd == 9 && bad_ctf)))
+    if (received && ((fd == 8 && wrong_theme) || (fd == 9 && !reading_header && bad_ctf)))
         *(char *)dst ^= 1;
+    if (received >= 8 && reading_header && bad_header)
+        ((char *)dst)[4] ^= 1;
     ++preload_reads;
     return received;
 }
@@ -286,6 +289,9 @@ static void verify_cache(const char *filename)
     bad_ctf = 1;
     assert(preload_theme() == -8);
     bad_ctf = 0;
+    bad_header = 1;
+    assert(preload_theme() == -9);
+    bad_header = 0;
     assert(preload_theme() == 1);
 
     cxmb_state = state;

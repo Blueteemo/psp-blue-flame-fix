@@ -62,7 +62,7 @@ python3 tools/build_plugins.py
 在对应版本标签的干净 Git 检出中打包。源码 ZIP 包含标签对应的源码树，安装 ZIP 包含通过 manifest 哈希核对的 PRX 和同一个标签中的配置示例及补丁工具。
 
 ```sh
-python3 tools/package_release.py v0.2.0 --plugins build/plugins --output dist/v0.2.0
-cd dist/v0.2.0
+python3 tools/package_release.py v0.2.1 --plugins build/plugins --output dist/v0.2.1
+cd dist/v0.2.1
 shasum -a 256 -c SHA256SUMS
 ```
